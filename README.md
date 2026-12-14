@@ -40,6 +40,3 @@ Pushing a tag matching `vMAJOR.MINOR.PATCH` (e.g. `v1.2.3`) triggers
 Release. See the "Releases" section of [`CLAUDE.md`](CLAUDE.md) for details on signing and
 versioning.
 
-## License
-
-No license file is currently present in this repository.
