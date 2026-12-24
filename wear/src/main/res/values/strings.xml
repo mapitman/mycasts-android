@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MyCasts</string>
+    <string name="download_channel_name">Downloading episode</string>
+    <string name="cd_download">Download</string>
+    <string name="cd_downloading">Downloading or waiting for Wi-Fi</string>
+    <string name="cd_downloaded">Downloaded</string>
 </resources>

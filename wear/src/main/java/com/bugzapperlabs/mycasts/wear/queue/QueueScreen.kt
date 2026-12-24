@@ -3,6 +3,17 @@ package com.bugzapperlabs.mycasts.wear.queue
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import com.bugzapperlabs.mycasts.wear.R
+import androidx.wear.compose.material.Icon
+import androidx.wear.compose.material.CompactButton
+import androidx.wear.compose.material.ButtonDefaults
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -25,6 +36,8 @@ fun QueueScreen(onEpisodeStarted: () -> Unit, viewModel: QueueViewModel = hiltVi
     val queue by viewModel.queue.collectAsState()
     val currentItemId by viewModel.currentItemId.collectAsState()
 
+    val pendingIds by viewModel.pendingDownloadIds.collectAsState()
+
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
         item { ListHeader { Text("Next Up") } }
         if (queue.isEmpty()) {
@@ -34,22 +47,45 @@ fun QueueScreen(onEpisodeStarted: () -> Unit, viewModel: QueueViewModel = hiltVi
             QueueRow(
                 episode = episode,
                 isCurrentlyPlaying = episode.item.id == currentItemId,
+                isDownloadPending = episode.item.id in pendingIds,
                 onClick = { viewModel.play(episode.item, onStarted = onEpisodeStarted) },
+                onDownload = { viewModel.download(episode.item) },
             )
         }
     }
 }
 
 @Composable
-private fun QueueRow(episode: QueuedEpisode, isCurrentlyPlaying: Boolean, onClick: () -> Unit) {
+private fun QueueRow(
+    episode: QueuedEpisode,
+    isCurrentlyPlaying: Boolean,
+    isDownloadPending: Boolean,
+    onClick: () -> Unit,
+    onDownload: () -> Unit,
+) {
     val haptics = rememberHaptics()
-    Chip(
-        onClick = { haptics.perform(HapticEvent.Click); onClick() }, // issue #294
-        label = { Text(episode.item.title.orEmpty(), maxLines = 1) },
-        secondaryLabel = {
-            Text(if (isCurrentlyPlaying) "Now Playing" else episode.feedTitle.orEmpty(), maxLines = 1)
-        },
-        colors = if (isCurrentlyPlaying) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors(),
-        modifier = Modifier.padding(vertical = 2.dp),
-    )
+    val isDownloaded = episode.item.downloadedFilePath != null
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+        Chip(
+            onClick = { haptics.perform(HapticEvent.Click); onClick() }, // issue #294
+            label = { Text(episode.item.title.orEmpty(), maxLines = 1) },
+            secondaryLabel = {
+                Text(if (isCurrentlyPlaying) "Now Playing" else episode.feedTitle.orEmpty(), maxLines = 1)
+            },
+            colors = if (isCurrentlyPlaying) ChipDefaults.primaryChipColors() else ChipDefaults.secondaryChipColors(),
+            modifier = Modifier.weight(1f),
+        )
+        // issue #324
+        CompactButton(
+            onClick = { haptics.perform(HapticEvent.Click); onDownload() },
+            enabled = !isDownloaded && !isDownloadPending,
+            colors = ButtonDefaults.secondaryButtonColors(),
+        ) {
+            when {
+                isDownloaded -> Icon(Icons.Filled.DownloadDone, stringResource(R.string.cd_downloaded))
+                isDownloadPending -> Icon(Icons.Filled.HourglassEmpty, stringResource(R.string.cd_downloading))
+                else -> Icon(Icons.Filled.Download, stringResource(R.string.cd_download))
+            }
+        }
+    }
 }
