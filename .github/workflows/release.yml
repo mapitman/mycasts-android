@@ -11,14 +11,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       # GitHub Actions tag filters are glob, not regex, so the trigger above only narrows things
       # down to "v*.*.*" -- this validates the exact vMAJOR.MINOR.PATCH shape and derives
@@ -76,7 +76,7 @@ jobs:
           echo "wear_path=$RENAMED_WEAR" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release and upload APKs
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             ${{ steps.apk.outputs.app_path }}
