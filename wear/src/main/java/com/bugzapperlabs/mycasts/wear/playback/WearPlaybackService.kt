@@ -5,6 +5,7 @@ import android.content.Intent
 import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -30,8 +31,8 @@ private const val POSITION_SAVE_INTERVAL_MS = 5_000L
 /**
  * The watch's own playback engine (issue #276) -- a trimmed [MediaSessionService], mirroring
  * `:app`'s [com.bugzapperlabs.mycasts.playback.PlaybackService] but without its preload manager/
- * timeline-lookahead machinery, Android Auto browse tree, or downloaded-file branch: this streams
- * one episode at a time directly from [WearPlaybackMediaItemFactory], auto-advancing to the local
+ * timeline-lookahead machinery or Android Auto browse tree: this plays
+ * one episode at a time, resolved by [WearPlaybackMediaItemFactory], auto-advancing to the local
  * (synced) queue's next entry on completion.
  */
 @AndroidEntryPoint
@@ -45,6 +46,12 @@ class WearPlaybackService : MediaSessionService() {
 
     @Inject
     lateinit var wearSyncClient: WearSyncClient
+
+    @Inject
+    lateinit var episodeFinisher: EpisodeFinisher
+
+    @Inject
+    lateinit var nowPlaying: NowPlayingItem
 
     private lateinit var player: ExoPlayer
     private var mediaSession: MediaSession? = null
@@ -81,13 +88,17 @@ class WearPlaybackService : MediaSessionService() {
     }
 
     private val playerListener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            nowPlaying.itemId = mediaItem?.mediaId // issue #325
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState != Player.STATE_ENDED || advancingFromEnded) return
             val itemId = player.currentMediaItem?.mediaId ?: return
             advancingFromEnded = true
             serviceScope.launch {
                 try {
-                    onEpisodeFinished(itemId)
+                    episodeFinisher.finish(itemId)
                     playNextQueued()
                 } finally {
                     advancingFromEnded = false
@@ -113,11 +124,6 @@ class WearPlaybackService : MediaSessionService() {
         player.setMediaItem(resolved.mediaItem, resolved.startPositionMs)
         player.prepare()
         player.play()
-    }
-
-    private suspend fun onEpisodeFinished(itemId: String) {
-        queueRepository.remove(itemId)
-        feedRepository.setEnclosurePosition(itemId, null)
     }
 
     private fun startPositionSaveLoop() {
@@ -146,6 +152,7 @@ class WearPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         positionSaveJob?.cancel()
+        nowPlaying.itemId = null
         mediaSession?.let { session ->
             player.release()
             session.release()

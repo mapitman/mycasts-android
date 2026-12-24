@@ -4,5 +4,6 @@
     <string name="download_channel_name">Downloading episode</string>
     <string name="cd_download">Download</string>
     <string name="cd_downloading">Downloading or waiting for Wi-Fi</string>
-    <string name="cd_downloaded">Downloaded</string>
+    <string name="cd_delete_download">Downloaded. Tap to delete</string>
+    <string name="cellular_downloads">Download over cellular</string>
 </resources>

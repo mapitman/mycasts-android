@@ -3,6 +3,8 @@ package com.bugzapperlabs.mycasts.wear.queue
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.wear.compose.material.ToggleChip
+import androidx.wear.compose.material.Switch
 import com.bugzapperlabs.mycasts.wear.R
 import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.CompactButton
@@ -38,6 +40,8 @@ fun QueueScreen(onEpisodeStarted: () -> Unit, viewModel: QueueViewModel = hiltVi
 
     val pendingIds by viewModel.pendingDownloadIds.collectAsState()
 
+    val allowCellular by viewModel.allowCellularDownloads.collectAsState()
+
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
         item { ListHeader { Text("Next Up") } }
         if (queue.isEmpty()) {
@@ -50,6 +54,16 @@ fun QueueScreen(onEpisodeStarted: () -> Unit, viewModel: QueueViewModel = hiltVi
                 isDownloadPending = episode.item.id in pendingIds,
                 onClick = { viewModel.play(episode.item, onStarted = onEpisodeStarted) },
                 onDownload = { viewModel.download(episode.item) },
+                onDelete = { viewModel.deleteDownload(episode.item) },
+            )
+        }
+        item {
+            ToggleChip(
+                checked = allowCellular,
+                onCheckedChange = viewModel::setAllowCellularDownloads,
+                label = { Text(stringResource(R.string.cellular_downloads)) },
+                toggleControl = { Switch(checked = allowCellular) },
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
     }
@@ -62,6 +76,7 @@ private fun QueueRow(
     isDownloadPending: Boolean,
     onClick: () -> Unit,
     onDownload: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val haptics = rememberHaptics()
     val isDownloaded = episode.item.downloadedFilePath != null
@@ -77,12 +92,13 @@ private fun QueueRow(
         )
         // issue #324
         CompactButton(
-            onClick = { haptics.perform(HapticEvent.Click); onDownload() },
-            enabled = !isDownloaded && !isDownloadPending,
+            onClick = { haptics.perform(HapticEvent.Click); if (isDownloaded) onDelete() else onDownload() },
+            // The loaded episode's file is in use, so it can't be deleted (issue #325).
+            enabled = !isDownloadPending && !(isDownloaded && isCurrentlyPlaying),
             colors = ButtonDefaults.secondaryButtonColors(),
         ) {
             when {
-                isDownloaded -> Icon(Icons.Filled.DownloadDone, stringResource(R.string.cd_downloaded))
+                isDownloaded -> Icon(Icons.Filled.DownloadDone, stringResource(R.string.cd_delete_download))
                 isDownloadPending -> Icon(Icons.Filled.HourglassEmpty, stringResource(R.string.cd_downloading))
                 else -> Icon(Icons.Filled.Download, stringResource(R.string.cd_download))
             }

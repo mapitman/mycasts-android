@@ -53,13 +53,15 @@ class WearDownloadWorkerTest {
         db.close()
     }
 
-    private fun run(itemId: String = "ep-1", attempt: Int = 0): ListenableWorker.Result {
+    private fun run(itemId: String = "ep-1", attempt: Int = 0, automatic: Boolean = false): ListenableWorker.Result {
         val factory = object : WorkerFactory() {
             override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters) =
                 WearDownloadWorker(appContext, workerParameters, feedRepository)
         }
         val worker = TestListenableWorkerBuilder<WearDownloadWorker>(context)
-            .setInputData(workDataOf(WearDownloadWorker.KEY_ITEM_ID to itemId))
+            .setInputData(
+                workDataOf(WearDownloadWorker.KEY_ITEM_ID to itemId, WearDownloadWorker.KEY_AUTOMATIC to automatic),
+            )
             .setRunAttemptCount(attempt)
             .setWorkerFactory(factory)
             .build()
@@ -74,6 +76,15 @@ class WearDownloadWorkerTest {
 
         assertEquals(ListenableWorker.Result.success(), run())
         assertEquals("audio", File(recordedPath()!!).readText())
+    }
+
+    @Test
+    fun success_recordsWhetherTheDownloadWasAutomatic() {
+        server.enqueue(MockResponse().setBody("audio"))
+
+        run(automatic = true)
+
+        assertEquals(true, runBlocking { feedRepository.getItem("ep-1")?.autoDownloaded })
     }
 
     @Test
