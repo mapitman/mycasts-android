@@ -3,6 +3,7 @@ package com.bugzapperlabs.mycasts.data.settings
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -12,9 +13,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
 import org.junit.rules.TemporaryFolder
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class SettingsDataStoreTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
@@ -144,5 +151,25 @@ class SettingsDataStoreTest {
         settingsDataStore.reset()
 
         assertEquals(AppSettings(), settingsDataStore.settings.first())
+    }
+
+    /** A store whose writes fail the way they do on a full disk (issue #318). */
+    private val fullDiskStore = SettingsDataStore(
+        object : DataStore<Preferences> {
+            override val data = emptyFlow<Preferences>()
+
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                throw IOException("write failed: ENOSPC (No space left on device)")
+        },
+    )
+
+    @Test
+    fun setter_onFullDisk_doesNotThrow() = runTest {
+        fullDiskStore.setFontSize(1.5f)
+    }
+
+    @Test(expected = IOException::class)
+    fun restore_onFullDisk_reportsTheFailure() = runTest {
+        fullDiskStore.restore(AppSettings())
     }
 }

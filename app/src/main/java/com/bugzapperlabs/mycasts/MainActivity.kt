@@ -1,5 +1,7 @@
 package com.bugzapperlabs.mycasts
 
+import java.io.IOException
+import android.util.Log
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -167,7 +169,14 @@ class MainActivity : ComponentActivity() {
 
         // Refreshes the home-screen widget's unread counts on every app launch (issue #24); the
         // other trigger is FeedRefreshWorker completing a scheduled background refresh.
-        lifecycleScope.launch { UnreadWidget().updateAll(applicationContext) }
+        lifecycleScope.launch {
+            // issue #318: Glance stores widget state on disk, so this throws when the disk is full.
+            try {
+                UnreadWidget().updateAll(applicationContext)
+            } catch (e: IOException) {
+                Log.w("MainActivity", "Could not update the widget", e)
+            }
+        }
 
         // issue #150: sharing a URL from another app (ACTION_SEND) lands here to add it as a feed,
         // the same way tapping a widget feed lands on that feed's episode list.
