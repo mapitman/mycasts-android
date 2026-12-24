@@ -94,4 +94,17 @@ class WearQueueSyncApplierTest {
         val queue = queueRepository.observeQueue().first()
         assertEquals(listOf("ep-1", "ep-2"), queue.map { it.item.id })
     }
+
+    @Test
+    fun apply_keepsTheWatchsDownloadRecord() = runTest {
+        applier.apply(listOf(syncItem("ep-1", 0)))
+        feedRepository.setDownloadedFilePath("ep-1", "/local/ep-1.mp3")
+        feedRepository.setAutoDownloaded("ep-1", true)
+
+        applier.apply(listOf(syncItem("ep-1", 0)))
+
+        val item = feedRepository.getItem("ep-1")
+        assertEquals("/local/ep-1.mp3", item?.downloadedFilePath)
+        assertEquals(true, item?.autoDownloaded)
+    }
 }

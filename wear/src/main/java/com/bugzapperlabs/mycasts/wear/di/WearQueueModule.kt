@@ -8,10 +8,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 
-/** The watch never downloads episodes in phase 1 (issue #276) -- it streams directly from
- *  `enclosureUrl` over its own connection, so [QueueRepository]'s download trigger is a no-op
- *  here (the phone's [com.bugzapperlabs.mycasts.download.EnclosureDownloadRepository] binding is
- *  the real one; downloading to the watch itself is issue #277). */
+/** [QueueRepository]'s download-on-add trigger does nothing on the watch: the watch never adds to
+ *  Next Up itself, and its downloads go through `WearDownloadRepository` (issue #324). */
 class NoOpQueueDownloadTrigger @Inject constructor() : QueueDownloadTrigger {
     override suspend fun ensureDownloaded(item: FeedItem) = Unit
 }
