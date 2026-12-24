@@ -7,6 +7,7 @@ import com.bugzapperlabs.mycasts.sync.QUEUE_PATH
 import com.bugzapperlabs.mycasts.sync.SyncQueueItem
 import com.bugzapperlabs.mycasts.sync.toPositionUpdate
 import com.bugzapperlabs.mycasts.sync.toSyncQueueItems
+import com.bugzapperlabs.mycasts.wear.download.WearDownloadRepository
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
@@ -32,6 +33,9 @@ class WearSyncListenerService : WearableListenerService() {
 
     @Inject
     lateinit var positionSyncApplier: PositionSyncApplier
+
+    @Inject
+    lateinit var downloadRepository: WearDownloadRepository
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -60,6 +64,7 @@ class WearSyncListenerService : WearableListenerService() {
         serviceScope.launch {
             queueSnapshots.forEach { queueSyncApplier.apply(it) }
             positionUpdates.forEach { positionSyncApplier.apply(it) }
+            if (queueSnapshots.isNotEmpty()) downloadRepository.sync() // issue #325
         }
     }
 }

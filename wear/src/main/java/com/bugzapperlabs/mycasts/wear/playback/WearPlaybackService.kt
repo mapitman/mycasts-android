@@ -5,6 +5,7 @@ import android.content.Intent
 import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -13,6 +14,7 @@ import com.bugzapperlabs.mycasts.data.repository.FeedRepository
 import com.bugzapperlabs.mycasts.data.repository.QueueRepository
 import com.bugzapperlabs.mycasts.sync.WearSyncClient
 import com.bugzapperlabs.mycasts.wear.MainActivity
+import com.bugzapperlabs.mycasts.wear.download.WearDownloadRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,8 +32,8 @@ private const val POSITION_SAVE_INTERVAL_MS = 5_000L
 /**
  * The watch's own playback engine (issue #276) -- a trimmed [MediaSessionService], mirroring
  * `:app`'s [com.bugzapperlabs.mycasts.playback.PlaybackService] but without its preload manager/
- * timeline-lookahead machinery, Android Auto browse tree, or downloaded-file branch: this streams
- * one episode at a time directly from [WearPlaybackMediaItemFactory], auto-advancing to the local
+ * timeline-lookahead machinery or Android Auto browse tree: this plays
+ * one episode at a time, resolved by [WearPlaybackMediaItemFactory], auto-advancing to the local
  * (synced) queue's next entry on completion.
  */
 @AndroidEntryPoint
@@ -45,6 +47,12 @@ class WearPlaybackService : MediaSessionService() {
 
     @Inject
     lateinit var wearSyncClient: WearSyncClient
+
+    @Inject
+    lateinit var downloadRepository: WearDownloadRepository
+
+    @Inject
+    lateinit var nowPlaying: NowPlayingItem
 
     private lateinit var player: ExoPlayer
     private var mediaSession: MediaSession? = null
@@ -81,6 +89,10 @@ class WearPlaybackService : MediaSessionService() {
     }
 
     private val playerListener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            nowPlaying.itemId = mediaItem?.mediaId // issue #325
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState != Player.STATE_ENDED || advancingFromEnded) return
             val itemId = player.currentMediaItem?.mediaId ?: return
@@ -118,6 +130,8 @@ class WearPlaybackService : MediaSessionService() {
     private suspend fun onEpisodeFinished(itemId: String) {
         queueRepository.remove(itemId)
         feedRepository.setEnclosurePosition(itemId, null)
+        downloadRepository.delete(itemId) // issue #325
+        downloadRepository.sync()
     }
 
     private fun startPositionSaveLoop() {
@@ -146,6 +160,7 @@ class WearPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         positionSaveJob?.cancel()
+        nowPlaying.itemId = null
         mediaSession?.let { session ->
             player.release()
             session.release()

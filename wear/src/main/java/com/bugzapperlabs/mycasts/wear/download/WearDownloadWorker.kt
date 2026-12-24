@@ -43,6 +43,7 @@ class WearDownloadWorker @AssistedInject constructor(
         return try {
             EpisodeFileDownloader().download(url, target)
             feedRepository.setDownloadedFilePath(itemId, target.path)
+            feedRepository.setAutoDownloaded(itemId, inputData.getBoolean(KEY_AUTOMATIC, false))
             Result.success()
         } catch (e: IOException) {
             Log.w(TAG, "Download failed", e)
@@ -65,5 +66,6 @@ class WearDownloadWorker @AssistedInject constructor(
 
     companion object {
         const val KEY_ITEM_ID = "itemId"
+        const val KEY_AUTOMATIC = "automatic"
     }
 }
