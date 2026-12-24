@@ -1,6 +1,8 @@
 package com.bugzapperlabs.mycasts.data.settings
 
+import android.util.Log
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -11,7 +13,10 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 import javax.inject.Inject
+
+private const val TAG = "SettingsDataStore"
 
 class SettingsDataStore @Inject constructor(private val dataStore: DataStore<Preferences>) {
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -56,67 +61,78 @@ class SettingsDataStore @Inject constructor(private val dataStore: DataStore<Pre
         )
     }
 
+    // issue #318: a full disk makes DataStore writes throw, which crashed the process from
+    // whichever coroutine made the write. Losing one setting write is better than that. [restore]
+    // is the exception: a failed backup restore has to reach its caller.
+    private suspend fun editIgnoringWriteFailure(transform: (MutablePreferences) -> Unit) {
+        try {
+            dataStore.edit { transform(it) }
+        } catch (e: IOException) {
+            Log.w(TAG, "Could not write settings", e)
+        }
+    }
+
     suspend fun setUpdateIntervalMinutes(minutes: Long) {
-        dataStore.edit { it[Keys.UPDATE_INTERVAL_MINUTES] = minutes }
+        editIgnoringWriteFailure { it[Keys.UPDATE_INTERVAL_MINUTES] = minutes }
     }
 
     suspend fun setFontSize(scale: Float) {
-        dataStore.edit { it[Keys.FONT_SIZE_SCALE] = scale }
+        editIgnoringWriteFailure { it[Keys.FONT_SIZE_SCALE] = scale }
     }
 
     suspend fun setEnableImageDisplay(enabled: Boolean) {
-        dataStore.edit { it[Keys.ENABLE_IMAGE_DISPLAY] = enabled }
+        editIgnoringWriteFailure { it[Keys.ENABLE_IMAGE_DISPLAY] = enabled }
     }
 
     suspend fun setMaxItemsPerFeed(count: Int) {
-        dataStore.edit { it[Keys.MAX_ARTICLES] = count }
+        editIgnoringWriteFailure { it[Keys.MAX_ARTICLES] = count }
     }
 
     suspend fun setFeedRefreshConcurrency(count: Int) {
-        dataStore.edit { it[Keys.FEED_REFRESH_CONCURRENCY] = count }
+        editIgnoringWriteFailure { it[Keys.FEED_REFRESH_CONCURRENCY] = count }
     }
 
     suspend fun setDefaultToAllItemsView(value: Boolean) {
-        dataStore.edit { it[Keys.DEFAULT_TO_ALL_ARTICLE_VIEW] = value }
+        editIgnoringWriteFailure { it[Keys.DEFAULT_TO_ALL_ARTICLE_VIEW] = value }
     }
 
     suspend fun setAllowPodcastDownloadOnBattery(value: Boolean) {
-        dataStore.edit { it[Keys.ALLOW_PODCAST_DOWNLOAD_ON_BATTERY] = value }
+        editIgnoringWriteFailure { it[Keys.ALLOW_PODCAST_DOWNLOAD_ON_BATTERY] = value }
     }
 
     suspend fun setAllowPodcastDownloadOnMobileData(value: Boolean) {
-        dataStore.edit { it[Keys.ALLOW_PODCAST_DOWNLOAD_ON_MOBILE_DATA] = value }
+        editIgnoringWriteFailure { it[Keys.ALLOW_PODCAST_DOWNLOAD_ON_MOBILE_DATA] = value }
     }
 
     suspend fun setDownloadOnAddToNextUp(value: Boolean) {
-        dataStore.edit { it[Keys.DOWNLOAD_ON_ADD_TO_NEXT_UP] = value }
+        editIgnoringWriteFailure { it[Keys.DOWNLOAD_ON_ADD_TO_NEXT_UP] = value }
     }
 
     suspend fun setAlwaysAllowPodcastStreamingOnMobileData(value: Boolean) {
-        dataStore.edit { it[Keys.ALWAYS_ALLOW_PODCAST_STREAMING] = value }
+        editIgnoringWriteFailure { it[Keys.ALWAYS_ALLOW_PODCAST_STREAMING] = value }
     }
 
     suspend fun setAutoDeleteFinishedDownloads(value: Boolean) {
-        dataStore.edit { it[Keys.AUTO_DELETE_FINISHED_DOWNLOADS] = value }
+        editIgnoringWriteFailure { it[Keys.AUTO_DELETE_FINISHED_DOWNLOADS] = value }
     }
 
     suspend fun setNotifyOnNewItems(value: Boolean) {
-        dataStore.edit { it[Keys.NOTIFY_ON_NEW_ITEMS] = value }
+        editIgnoringWriteFailure { it[Keys.NOTIFY_ON_NEW_ITEMS] = value }
     }
 
     suspend fun setLastImportUrl(url: String?) {
-        dataStore.edit {
+        editIgnoringWriteFailure {
             if (url == null) it.remove(Keys.LAST_IMPORT_URL) else it[Keys.LAST_IMPORT_URL] = url
         }
     }
 
     suspend fun setLastFeedUpdateEpochMillis(epochMillis: Long) {
-        dataStore.edit { it[Keys.LAST_FEED_UPDATE_EPOCH_MILLIS] = epochMillis }
+        editIgnoringWriteFailure { it[Keys.LAST_FEED_UPDATE_EPOCH_MILLIS] = epochMillis }
     }
 
     /** Tracks the episode loaded into the player so it can be restored on relaunch (issue #108). */
     suspend fun setLastPlayingItem(feedId: Long?, itemId: String?) {
-        dataStore.edit {
+        editIgnoringWriteFailure {
             if (feedId == null || itemId == null) {
                 it.remove(Keys.LAST_PLAYING_FEED_ID)
                 it.remove(Keys.LAST_PLAYING_ITEM_ID)
@@ -129,7 +145,7 @@ class SettingsDataStore @Inject constructor(private val dataStore: DataStore<Pre
 
     /** Mirrors the original SettingsViewModel.Reset(): clears all settings back to defaults. */
     suspend fun reset() {
-        dataStore.edit { it.clear() }
+        editIgnoringWriteFailure { it.clear() }
     }
 
     /** Overwrites every setting with [settings] wholesale (issue #157), for a full backup
@@ -165,31 +181,31 @@ class SettingsDataStore @Inject constructor(private val dataStore: DataStore<Pre
     }
 
     suspend fun setBatteryOptimizationPromptShown(shown: Boolean) {
-        dataStore.edit { it[Keys.BATTERY_OPTIMIZATION_PROMPT_SHOWN] = shown }
+        editIgnoringWriteFailure { it[Keys.BATTERY_OPTIMIZATION_PROMPT_SHOWN] = shown }
     }
 
     suspend fun setNotificationPermissionPromptShown(shown: Boolean) {
-        dataStore.edit { it[Keys.NOTIFICATION_PERMISSION_PROMPT_SHOWN] = shown }
+        editIgnoringWriteFailure { it[Keys.NOTIFICATION_PERMISSION_PROMPT_SHOWN] = shown }
     }
 
     suspend fun setAddDefaultFeedsPromptShown(shown: Boolean) {
-        dataStore.edit { it[Keys.ADD_DEFAULT_FEEDS_PROMPT_SHOWN] = shown }
+        editIgnoringWriteFailure { it[Keys.ADD_DEFAULT_FEEDS_PROMPT_SHOWN] = shown }
     }
 
     suspend fun setPodcastIndexApiKey(key: String?) {
-        dataStore.edit {
+        editIgnoringWriteFailure {
             if (key.isNullOrBlank()) it.remove(Keys.PODCAST_INDEX_API_KEY) else it[Keys.PODCAST_INDEX_API_KEY] = key
         }
     }
 
     suspend fun setPodcastIndexApiSecret(secret: String?) {
-        dataStore.edit {
+        editIgnoringWriteFailure {
             if (secret.isNullOrBlank()) it.remove(Keys.PODCAST_INDEX_API_SECRET) else it[Keys.PODCAST_INDEX_API_SECRET] = secret
         }
     }
 
     suspend fun setUseDeviceThemeColors(value: Boolean) {
-        dataStore.edit { it[Keys.USE_DEVICE_THEME_COLORS] = value }
+        editIgnoringWriteFailure { it[Keys.USE_DEVICE_THEME_COLORS] = value }
     }
 
     /** Adds [ids] to the pool of episodes found since the app was last opened (issue #161),
@@ -198,7 +214,7 @@ class SettingsDataStore @Inject constructor(private val dataStore: DataStore<Pre
      *  refreshes in a row without the app being opened keep accumulating instead of the count
      *  resetting to just the most recent run. */
     suspend fun addPendingNewEpisodeIds(ids: Collection<String>) {
-        dataStore.edit {
+        editIgnoringWriteFailure {
             val current = it[Keys.PENDING_NEW_EPISODE_IDS] ?: emptySet()
             it[Keys.PENDING_NEW_EPISODE_IDS] = current + ids
         }
@@ -209,7 +225,7 @@ class SettingsDataStore @Inject constructor(private val dataStore: DataStore<Pre
      *  report hundreds of ids as newly inserted and then delete most of them again via
      *  `trimToItemsToKeep` within that same refresh, before this pool is ever read. */
     suspend fun setPendingNewEpisodeIds(ids: Set<String>) {
-        dataStore.edit { it[Keys.PENDING_NEW_EPISODE_IDS] = ids }
+        editIgnoringWriteFailure { it[Keys.PENDING_NEW_EPISODE_IDS] = ids }
     }
 
     /** Marks the app as opened in the foreground (issue #161): freezes whatever's currently
@@ -220,7 +236,7 @@ class SettingsDataStore @Inject constructor(private val dataStore: DataStore<Pre
      *  fires on a genuine foreground transition -- not when a background refresh runs with no
      *  Activity ever shown. */
     suspend fun markAppOpened() {
-        dataStore.edit {
+        editIgnoringWriteFailure {
             val pending = it[Keys.PENDING_NEW_EPISODE_IDS] ?: emptySet()
             it[Keys.NEW_EPISODE_IDS_TO_SHOW] = pending
             it[Keys.PENDING_NEW_EPISODE_IDS] = emptySet()
