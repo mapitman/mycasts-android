@@ -14,7 +14,6 @@ import com.bugzapperlabs.mycasts.data.repository.FeedRepository
 import com.bugzapperlabs.mycasts.data.repository.QueueRepository
 import com.bugzapperlabs.mycasts.sync.WearSyncClient
 import com.bugzapperlabs.mycasts.wear.MainActivity
-import com.bugzapperlabs.mycasts.wear.download.WearDownloadRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +48,7 @@ class WearPlaybackService : MediaSessionService() {
     lateinit var wearSyncClient: WearSyncClient
 
     @Inject
-    lateinit var downloadRepository: WearDownloadRepository
+    lateinit var episodeFinisher: EpisodeFinisher
 
     @Inject
     lateinit var nowPlaying: NowPlayingItem
@@ -99,7 +98,7 @@ class WearPlaybackService : MediaSessionService() {
             advancingFromEnded = true
             serviceScope.launch {
                 try {
-                    onEpisodeFinished(itemId)
+                    episodeFinisher.finish(itemId)
                     playNextQueued()
                 } finally {
                     advancingFromEnded = false
@@ -125,13 +124,6 @@ class WearPlaybackService : MediaSessionService() {
         player.setMediaItem(resolved.mediaItem, resolved.startPositionMs)
         player.prepare()
         player.play()
-    }
-
-    private suspend fun onEpisodeFinished(itemId: String) {
-        queueRepository.remove(itemId)
-        feedRepository.setEnclosurePosition(itemId, null)
-        downloadRepository.delete(itemId) // issue #325
-        downloadRepository.sync()
     }
 
     private fun startPositionSaveLoop() {

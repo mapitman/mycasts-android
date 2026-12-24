@@ -16,6 +16,7 @@ import com.bugzapperlabs.mycasts.data.repository.FeedRepository
 import com.bugzapperlabs.mycasts.data.repository.QueueDownloadTrigger
 import com.bugzapperlabs.mycasts.data.repository.QueueRepository
 import com.bugzapperlabs.mycasts.data.settings.SettingsDataStore
+import com.bugzapperlabs.mycasts.wear.playback.EpisodeFinisher
 import com.bugzapperlabs.mycasts.wear.playback.NowPlayingItem
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -43,6 +44,7 @@ class WearDownloadRepositoryTest {
     private lateinit var db: AppDatabase
     private lateinit var feedRepository: FeedRepository
     private lateinit var settings: SettingsDataStore
+    private lateinit var queueRepository: QueueRepository
     private lateinit var downloads: WearDownloadRepository
 
     @Before
@@ -56,7 +58,7 @@ class WearDownloadRepositoryTest {
         val noTrigger = object : QueueDownloadTrigger {
             override suspend fun ensureDownloaded(item: FeedItem) = Unit
         }
-        val queueRepository = QueueRepository(db.queueDao(), feedRepository, noTrigger, settings)
+        queueRepository = QueueRepository(db.queueDao(), feedRepository, noTrigger, settings)
         downloads = WearDownloadRepository(context, feedRepository, queueRepository, settings, nowPlaying)
         runBlocking {
             feedRepository.upsertSyncedFeed(Feed(id = 1L, title = "A Feed"))
@@ -160,5 +162,19 @@ class WearDownloadRepositoryTest {
 
         assertFalse(file.exists())
         assertNull(work("ep-1"))
+    }
+
+    @Test
+    fun finishingAnEpisode_removesItsDownloadAndQueuesTheNextOne() = runBlocking {
+        val file = downloaded("ep-1", automatic = false)
+        feedRepository.setEnclosurePosition("ep-1", 12.0)
+
+        EpisodeFinisher(feedRepository, queueRepository, downloads).finish("ep-1")
+
+        assertFalse(file.exists())
+        assertFalse(queueRepository.isQueued("ep-1"))
+        assertNull(feedRepository.getItem("ep-1")?.enclosurePosition)
+        assertNull(work("ep-1"))
+        assertTrue(work("ep-6") != null)
     }
 }
