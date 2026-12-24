@@ -12,6 +12,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ./gradlew installDebug               # install to a connected device/emulator
 ```
 
+`mise.toml` provides Java, Gradle, and the Android SDK command-line tools. On a new machine, run `mise install`, then `mise exec -- sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0"`.
+
 CI (`.github/workflows/build.yml`) runs `./gradlew assembleDebug testDebugUnitTest lintDebug` on every push/PR to `main` — run the same before considering work done. There is no separate ktlint/detekt step; `lintDebug` is the only static check.
 
 Unit tests for `:app` live under `app/src/test`; unit tests for `:core` live under `core/src/test` — both run on the JVM via Robolectric (`isIncludeAndroidResources = true`, so Android resources are usable in tests). Instrumented tests (`connectedAndroidTest` on a device) are limited to Room migration tests, now under `core/src/androidTest` (run with `./gradlew :core:connectedDebugAndroidTest`; CI runs them on an emulator in the `migration-tests` job). Their schema JSON lives in `core/schemas/com.bugzapperlabs.mycasts.data.local.AppDatabase/` and must include every version from 1 up, since `MigrationTestHelper` looks files up by the database class's current package — most feature testing happens in the Robolectric unit tests instead.
