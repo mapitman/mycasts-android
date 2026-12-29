@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -106,5 +107,26 @@ class WearQueueSyncApplierTest {
         val item = feedRepository.getItem("ep-1")
         assertEquals("/local/ep-1.mp3", item?.downloadedFilePath)
         assertEquals(true, item?.autoDownloaded)
+    }
+
+    @Test
+    fun apply_keepsFieldsTheSnapshotDoesNotInclude() = runTest {
+        applier.apply(listOf(syncItem("ep-1", 0)))
+        db.feedItemDao().setRead("ep-1", true)
+
+        applier.apply(listOf(syncItem("ep-1", 0).copy(title = "New title")))
+
+        val item = feedRepository.getItem("ep-1")
+        assertEquals("New title", item?.title)
+        assertEquals(true, item?.isRead)
+    }
+
+    @Test
+    fun apply_deletesEpisodesNoLongerInTheSnapshot() = runTest {
+        applier.apply(listOf(syncItem("ep-1", 0), syncItem("ep-2", 1, feedId = 2L)))
+
+        applier.apply(listOf(syncItem("ep-1", 0)))
+
+        assertNull(feedRepository.getItem("ep-2"))
     }
 }

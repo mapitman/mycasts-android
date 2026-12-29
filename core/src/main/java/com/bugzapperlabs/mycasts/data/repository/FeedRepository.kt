@@ -45,6 +45,14 @@ class FeedRepository @Inject constructor(
      *  URL. */
     suspend fun upsertSyncedFeed(feed: Feed) = feedDao.upsert(feed)
 
+    /** Makes the watch's episodes match a sync snapshot (issue #328): [items] are inserted or
+     *  updated in place, and every other episode is deleted. Only for the watch, whose database
+     *  holds nothing but the phone's Next Up. */
+    suspend fun replaceSyncedItems(items: List<FeedItem>) {
+        feedItemDao.upsertAll(items)
+        feedItemDao.deleteAllExcept(items.map { it.id })
+    }
+
     /**
      * Deleting the feed cascades to `feed_items` via a raw SQL `ON DELETE CASCADE` foreign key at
      * the database level (issue #183), bypassing all application code -- including the eviction

@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -15,6 +16,13 @@ interface FeedItemDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<FeedItem>)
+
+    // issue #328: for the Wear OS sync, which must update existing rows in place.
+    @Upsert
+    suspend fun upsertAll(items: List<FeedItem>)
+
+    @Query("DELETE FROM feed_items WHERE id NOT IN (:keptIds)")
+    suspend fun deleteAllExcept(keptIds: List<String>)
 
     /** A one-shot snapshot of every item across every feed (issue #157), for a full backup
      *  export. */

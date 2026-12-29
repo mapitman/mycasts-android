@@ -3,9 +3,9 @@ package com.bugzapperlabs.mycasts.data.local
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -15,8 +15,9 @@ interface FeedDao {
 
     /** Applying a Wear OS sync payload (issue #276): unlike [insert]/[insertAll], repeat syncs of
      *  the same [Feed.id] are expected (the watch re-receives the whole Next Up snapshot on every
-     *  phone-side queue change), so this replaces rather than aborting on conflict. */
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+     *  phone-side queue change), so this updates the row rather than aborting on conflict. Not REPLACE, which deletes the row and
+     *  cascades to its items (issue #328). */
+    @Upsert
     suspend fun upsert(feed: Feed)
 
     @Update
