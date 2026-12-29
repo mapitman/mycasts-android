@@ -18,24 +18,26 @@ class WearQueueSyncApplier @Inject constructor(
     private val queueRepository: QueueRepository,
 ) {
     suspend fun apply(queue: List<SyncQueueItem>) {
-        // issue #324: both upserts below use REPLACE, which deletes and re-creates the row (and a
-        // feed's deletion cascades to its items), so the watch's own download record has to be
-        // read before either and written back.
-        val existing = queue.mapNotNull { feedRepository.getItem(it.itemId) }.associateBy { it.id }
         // Each referenced feed's row must exist first -- feed_items.feedId is a FOREIGN KEY onto
         // feeds.id, so inserting a FeedItem before its parent Feed row exists would fail.
+        // issue #328: an existing row is copied and only its synced fields changed, so that what
+        // the watch records itself (its downloads) survives a sync.
         queue.distinctBy { it.feedId }.forEach { syncItem ->
-            feedRepository.upsertSyncedFeed(
-                Feed(id = syncItem.feedId, title = syncItem.feedTitle, imageUrl = syncItem.artworkUrl),
-            )
+            val feed = feedRepository.getFeed(syncItem.feedId) ?: Feed(id = syncItem.feedId)
+            feedRepository.upsertSyncedFeed(feed.copy(title = syncItem.feedTitle, imageUrl = syncItem.artworkUrl))
         }
-        feedRepository.insertItems(
+        feedRepository.replaceSyncedItems(
             queue.map { syncItem ->
-                val previous = existing[syncItem.itemId]
-                syncItem.toFeedItem().copy(
-                    downloadedFilePath = previous?.downloadedFilePath,
-                    autoDownloaded = previous?.autoDownloaded ?: false,
-                )
+                val synced = syncItem.toFeedItem()
+                feedRepository.getItem(syncItem.itemId)?.copy(
+                    feedId = synced.feedId,
+                    title = synced.title,
+                    imageUrl = synced.imageUrl,
+                    enclosureUrl = synced.enclosureUrl,
+                    enclosureType = synced.enclosureType,
+                    enclosureDurationMs = synced.enclosureDurationMs,
+                    enclosurePosition = synced.enclosurePosition,
+                ) ?: synced
             },
         )
         val entries = queue.sortedBy { it.orderIndex }.map { syncItem ->

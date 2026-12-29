@@ -150,8 +150,8 @@ class WearDownloadRepository @Inject constructor(
         feedRepository.clearDownloadRecord(itemId)
     }
 
-    /** A sync re-creates a feed's rows, which drops the records of episodes no longer in Next Up,
-     *  so their files have to be found on disk. */
+    /** A sync deletes the rows of episodes no longer in Next Up, and their download records with
+     *  them, so their files have to be found on disk. */
     private fun deleteUnreferencedFiles(keptIds: Set<String>) {
         val kept = keptIds.map { fileFor(context, it).name }.toSet()
         val abandonedBefore = System.currentTimeMillis() - ABANDONED_PART_AGE_MS
